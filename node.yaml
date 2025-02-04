@@ -1,0 +1,5 @@
+name: filemap
+
+features:
+  app: false
+  t::dev::s::cli.fargs.default: dev
