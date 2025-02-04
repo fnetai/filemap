@@ -1,5 +1,8 @@
 name: filemap
 
+ai::name: "@fnet/filemap"
+s::repo.url: https://gitlab.com/fnetai/filemap.git
+
 features:
   app: false
   t::dev::s::cli.fargs.default: dev

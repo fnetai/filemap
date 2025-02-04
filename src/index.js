@@ -10,6 +10,30 @@ const ensureDir = async (filePath) => {
 };
 
 /**
+ * Creates a symbolic link if it doesn't already exist.
+ */
+const createSymlink = async (targetPath, sourcePath, type) => {
+    try {
+        const existingLink = await fs.lstat(targetPath).catch(() => null);
+        
+        if (existingLink) {
+            const existingTarget = await fs.readlink(targetPath).catch(() => null);
+            if (existingTarget === sourcePath) {
+                console.log(`Symlink already exists: ${targetPath} → ${sourcePath}`);
+                return;
+            }
+            console.warn(`Symlink mismatch, removing: ${targetPath}`);
+            await fs.unlink(targetPath);
+        }
+
+        await fs.symlink(sourcePath, targetPath, type);
+        console.log(`Symlink (${type}) created: ${targetPath} → ${sourcePath}`);
+    } catch (error) {
+        console.error(`Error creating symlink: ${error.message}`);
+    }
+};
+
+/**
  * Reads local files or directories. Supports symlink creation.
  */
 const fileProvider = async (source, options) => {
@@ -145,8 +169,7 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
                 if (symlink && fileData.isSymlink) {
                     await ensureDir(targetPath);
                     const symlinkType = fileData.isDir ? 'dir' : 'file';
-                    await fs.symlink(fileData.path, targetPath, symlinkType);
-                    console.log(`Symlink (${symlinkType}) created: ${targetPath} → ${fileData.path}`);
+                    await createSymlink(targetPath, fileData.path, symlinkType);
                 } else {
                     let fileContent = await renderTemplate(engine, fileData.content, context);
                     if (output === 'file') {
