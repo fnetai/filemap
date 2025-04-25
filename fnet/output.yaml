@@ -1,0 +1,68 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+type: object
+properties:
+  output:
+    description: "The desired output format of the processed content"
+    type: string
+    enum: ["file", "stdout", "json"]
+  target:
+    description: "The target directory where processed content will be stored or displayed"
+    type: string
+  sources:
+    description: "Array of source objects containing details for each source including provider, source name, target name, and rendering options"
+    type: array
+    items:
+      type: object
+      properties:
+        source:
+          description: "Identifier for the content source, can include protocol prefix to specify provider"
+          type: string
+        target:
+          description: "Target filename or path, relative to the target directory"
+          type: string
+          nullable: true
+        context:
+          description: "Optional context data for template rendering"
+          type: object
+          nullable: true
+        engine:
+          description: "Template engine used for rendering the content"
+          type: string
+          enum: ["njk", "nunjucks", "hbr", "handlebars"]
+          default: "njk"
+        symlink:
+          description: "Indicates if a symlink should be created instead of copying the file"
+          type: boolean
+          default: false
+        provider:
+          description: "Custom provider options that override the defaults for specific providers"
+          type: object
+          patternProperties:
+            "^.*$":
+              type: object
+      required:
+        - source
+  provider:
+    description: "Default global options for each provider"
+    type: object
+    patternProperties:
+      "^.*$":
+        type: object
+  results:
+    description: "An array containing the name and content of each processed file, only populated when output is 'json'"
+    type: array
+    items:
+      type: object
+      properties:
+        file:
+          description: "The name of the processed file"
+          type: string
+        content:
+          description: "The processed content of the file"
+          type: string
+  mappingStatus:
+    description: "Status message indicating the success or failure of the mapping process"
+    type: string
+required:
+  - target
+  - sources

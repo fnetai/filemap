@@ -1,0 +1,43 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+type: object
+properties:
+  target:
+    type: string
+    description: "The target directory path where processed files will be placed."
+  sources:
+    type: array
+    items:
+      type: object
+      properties:
+        source:
+          type: string
+          description: "The source from which to fetch files, supports multiple protocols and providers."
+        target:
+          type: string
+          description: "Optional target subdirectory within the main target directory for output."
+        context:
+          type: object
+          description: "Context data to be used with the templating engine for dynamic content rendering."
+        engine:
+          type: string
+          default: "njk"
+          description: "Template engine to use, defaults to 'njk' (Nunjucks)."
+        symlink:
+          type: boolean
+          default: false
+          description: "Determines whether to create symbolic links instead of copying files."
+        provider:
+          type: object
+          description: "Custom provider configurations that can override defaults."
+      required:
+        - source
+  output:
+    type: string
+    default: "file"
+    description: "Output format; options include 'file', 'stdout', or 'json'."
+  provider:
+    type: object
+    description: "Default provider configurations for various source types."
+required:
+  - target
+  - sources
