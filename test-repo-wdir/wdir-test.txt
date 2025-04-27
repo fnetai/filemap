@@ -1,0 +1,2 @@
+This file is accessed using the wdir option.
+The source path is relative to the working directory.

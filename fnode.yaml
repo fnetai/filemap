@@ -49,5 +49,17 @@ commands:
         - ls -la test/git-repo-template
         - echo "\n--- Content of index.html with Template ---"
         - cat test/git-repo-template/index.html
+        - echo "\n--- Working Directory Example (Normal) ---"
+        - ls -la test/wdir-example-normal
+        - echo "\n--- Content of wdir-test.txt (Normal) ---"
+        - cat test/wdir-example-normal/wdir-test.txt
+        - echo "\n--- Working Directory Example (With wdir) ---"
+        - ls -la test/wdir-test.txt
+        - echo "\n--- Content of wdir-test.txt (With wdir) ---"
+        - cat test/wdir-test.txt
+        - echo "\n--- Working Directory Example (Root wdir) ---"
+        - ls -la test/wdir-example-root
+        - echo "\n--- Content of wdir-test.txt (Root wdir) ---"
+        - cat test/wdir-example-root/wdir-test.txt
 
 

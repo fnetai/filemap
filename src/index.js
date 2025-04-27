@@ -255,10 +255,18 @@ const renderTemplate = async (engine, content, context) => {
 
 /**
  * Maps and processes files from various sources into the target directory.
+ * @param {Object} options - Configuration options
+ * @param {string} options.target - Target directory path
+ * @param {Array} options.sources - Array of source configurations
+ * @param {string} [options.output='file'] - Output format ('file', 'stdout', or 'json')
+ * @param {Object} [options.provider={}] - Provider configurations
+ * @param {string} [options.wdir] - Working directory for relative paths
  */
-export default async ({ target, sources, output = 'file', provider = {} }) => {
+export default async ({ target, sources, output = 'file', provider = {}, wdir }) => {
   try {
-    await fs.mkdir(target, { recursive: true });
+    // Resolve target path relative to working directory if provided
+    const resolvedTarget = wdir ? path.resolve(wdir, target) : path.resolve(target);
+    await fs.mkdir(resolvedTarget, { recursive: true });
 
     const providers = {
       file: fileProvider,
@@ -283,7 +291,7 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
 
           // For text provider, don't resolve path as it contains the actual content
           if (providerName !== 'text' && providerName !== 'git' && !path.isAbsolute(remainingPart)) {
-            remainingPart = path.resolve(remainingPart);
+            remainingPart = wdir ? path.resolve(wdir, remainingPart) : path.resolve(remainingPart);
           }
         } else if (typeof customProvider === 'object' && customProvider.name) {
           // Provider is an object with a name property
@@ -291,7 +299,7 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
 
           // For text provider, don't resolve path as it contains the actual content
           if (providerName !== 'text' && providerName !== 'git' && !path.isAbsolute(remainingPart)) {
-            remainingPart = path.resolve(remainingPart);
+            remainingPart = wdir ? path.resolve(wdir, remainingPart) : path.resolve(remainingPart);
           }
         }
       }
@@ -311,11 +319,11 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
           // For other providers, split at the first protocol separator
           remainingPart = source.substring(protocolSeparatorIndex + 3);
           if (!path.isAbsolute(remainingPart)) {
-            remainingPart = path.resolve(remainingPart);
+            remainingPart = wdir ? path.resolve(wdir, remainingPart) : path.resolve(remainingPart);
           }
         }
       } else {
-        remainingPart = path.resolve(remainingPart);
+        remainingPart = wdir ? path.resolve(wdir, remainingPart) : path.resolve(remainingPart);
       }
 
       if (!providers[providerName]) throw new Error(`Unsupported provider: ${providerName}`);
@@ -348,7 +356,7 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
         } else {
           finalName = targetName ? path.join(targetName, fileData.name) : fileData.name;
         }
-        let targetPath = path.join(target, finalName);
+        let targetPath = path.join(resolvedTarget, finalName);
 
         if (symlink && fileData.isSymlink) {
           await ensureDir(targetPath);

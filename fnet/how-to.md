@@ -40,6 +40,7 @@ const config = {
     },
   ],
   output: 'file',              // output mode: 'file', 'stdout', or 'json'
+  wdir: '/path/to/working/dir' // optional working directory for relative paths
 };
 
 await fileMap(config);
@@ -151,6 +152,61 @@ await fileMap({
       target: 'repo-files-explicit',
       // Optional: specify a path within the repository
       path: 'src/components',
+    },
+  ],
+});
+```
+
+### Working Directory Support
+
+Use the `wdir` option to specify a working directory for relative paths. You can set it at the root level or at the source level.
+
+#### Root Level Working Directory
+
+```javascript
+import fileMap from '@fnet/filemap';
+import path from 'path';
+
+// Get the project root directory
+const projectRoot = path.resolve(__dirname, '..');
+
+await fileMap({
+  target: './output',
+  // All relative paths will be resolved relative to projectRoot
+  wdir: projectRoot,
+  sources: [
+    {
+      source: './relative/path/to/file.txt', // This path is relative to root wdir
+      target: 'file.txt',
+    },
+    {
+      source: './templates', // This path is relative to root wdir
+      target: 'templates',
+    },
+  ],
+});
+```
+
+#### Source Level Working Directory
+
+```javascript
+import fileMap from '@fnet/filemap';
+import path from 'path';
+
+await fileMap({
+  target: './output',
+  sources: [
+    {
+      source: './file.txt', // This path is relative to source wdir
+      target: 'file.txt',
+      // This wdir only applies to this source
+      wdir: path.resolve(__dirname, '../templates'),
+    },
+    {
+      source: './config.json', // This path is relative to source wdir
+      target: 'config.json',
+      // Each source can have its own wdir
+      wdir: path.resolve(__dirname, '../config'),
     },
   ],
 });
