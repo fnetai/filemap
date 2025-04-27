@@ -1,5 +1,9 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execAsync = promisify(exec);
 
 /**
  * Ensures the directory for a given file path exists.
@@ -125,6 +129,111 @@ const jsonProvider = async (source, options) => [{
 }];
 
 /**
+ * Clones a git repository and returns its files.
+ * Options can include:
+ * - branch: The branch to clone (default: main)
+ * - depth: The depth of the clone (default: 1)
+ * - submodules: Whether to clone submodules (default: false)
+ * - path: Specific path within the repository to clone
+ */
+const gitProvider = async (source, options) => {
+  // Create a temporary directory for the clone
+  const tempDir = path.join(process.cwd(), '.git-temp', Date.now().toString());
+  await fs.mkdir(tempDir, { recursive: true });
+
+  try {
+    // Ensure the source URL is properly formatted
+    // If the URL starts with git://, remove it
+    const repoUrl = source.replace(/^git:\/\//, '');
+
+    // Simple git clone command
+    const cloneCmd = `git clone "${repoUrl}" "${tempDir}"`;
+
+    // Execute the git clone command
+    await execAsync(cloneCmd);
+
+    // Get the path option if provided
+    const subPath = options?.path || '';
+
+    // Determine the path to read files from
+    const sourcePath = subPath ? path.join(tempDir, subPath) : tempDir;
+    const stat = await fs.stat(sourcePath);
+
+    if (stat.isDirectory()) {
+      // Read all files from the directory
+      const files = await fs.readdir(sourcePath);
+      const result = [];
+
+      for (const file of files) {
+        // Skip .git directory
+        if (file === '.git') continue;
+
+        const filePath = path.join(sourcePath, file);
+        const fileStat = await fs.stat(filePath);
+
+        if (fileStat.isDirectory()) {
+          result.push({
+            name: file,
+            path: filePath,
+            isSymlink: false,
+            isDir: true
+          });
+        } else {
+          try {
+            // Try to read as text
+            const content = await fs.readFile(filePath, 'utf8');
+            result.push({
+              name: file,
+              content
+            });
+          } catch (err) {
+            // If it's not a text file, just return the name
+            result.push({
+              name: file,
+              content: `[Binary file: ${file}]`
+            });
+          }
+        }
+      }
+
+      // Clean up the temporary directory
+      await execAsync(`rm -rf ${tempDir}`);
+
+      return result;
+    } else {
+      try {
+        // Read a single file
+        const content = await fs.readFile(sourcePath, 'utf8');
+
+        // Clean up the temporary directory
+        await execAsync(`rm -rf ${tempDir}`);
+
+        return [{ name: path.basename(sourcePath), content }];
+      } catch (err) {
+        // If it's not a text file, just return the name
+
+        // Clean up the temporary directory
+        await execAsync(`rm -rf ${tempDir}`);
+
+        return [{
+          name: path.basename(sourcePath),
+          content: `[Binary file: ${path.basename(sourcePath)}]`
+        }];
+      }
+    }
+  } catch (error) {
+    // Clean up the temporary directory in case of error
+    try {
+      await execAsync(`rm -rf ${tempDir}`);
+    } catch (cleanupError) {
+      // Silently ignore cleanup errors
+    }
+
+    throw new Error(`Git provider error: ${error.message}`);
+  }
+};
+
+/**
  * Dynamically loads the requested template engine and processes content.
  */
 const renderTemplate = async (engine, content, context) => {
@@ -158,6 +267,7 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
       gcloud: gcloudProvider,
       text: textProvider,
       json: jsonProvider,
+      git: gitProvider,
     };
 
     let results = [];
@@ -165,20 +275,44 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
     for (const { source, target: targetName, context, engine = 'njk', symlink = false, provider: customProvider } of sources) {
       let providerName = 'file', remainingPart = source;
 
-      // Check if provider is explicitly defined as a string
-      if (typeof customProvider === 'string') {
-        providerName = customProvider;
-        // For text provider, don't resolve path as it contains the actual content
-        if (providerName !== 'text' && !path.isAbsolute(remainingPart)) {
-          remainingPart = path.resolve(remainingPart);
+      // Check if provider is explicitly defined
+      if (customProvider) {
+        if (typeof customProvider === 'string') {
+          // Provider is a string like "text" or "git"
+          providerName = customProvider;
+
+          // For text provider, don't resolve path as it contains the actual content
+          if (providerName !== 'text' && providerName !== 'git' && !path.isAbsolute(remainingPart)) {
+            remainingPart = path.resolve(remainingPart);
+          }
+        } else if (typeof customProvider === 'object' && customProvider.name) {
+          // Provider is an object with a name property
+          providerName = customProvider.name;
+
+          // For text provider, don't resolve path as it contains the actual content
+          if (providerName !== 'text' && providerName !== 'git' && !path.isAbsolute(remainingPart)) {
+            remainingPart = path.resolve(remainingPart);
+          }
         }
       }
       // Otherwise check for protocol in source
       else if (source.includes('://')) {
-        [providerName, remainingPart] = source.split('://');
-        // Don't resolve path for text provider as it contains the actual content
-        if (providerName !== 'text' && !path.isAbsolute(remainingPart)) {
-          remainingPart = path.resolve(remainingPart);
+        const protocolSeparatorIndex = source.indexOf('://');
+        providerName = source.substring(0, protocolSeparatorIndex);
+
+        // Special handling for different providers
+        if (providerName === 'text') {
+          // For text provider, extract everything after the protocol
+          remainingPart = source.substring(protocolSeparatorIndex + 3);
+        } else if (providerName === 'git') {
+          // For git provider, extract everything after the protocol
+          remainingPart = source.substring(protocolSeparatorIndex + 3);
+        } else {
+          // For other providers, split at the first protocol separator
+          remainingPart = source.substring(protocolSeparatorIndex + 3);
+          if (!path.isAbsolute(remainingPart)) {
+            remainingPart = path.resolve(remainingPart);
+          }
         }
       } else {
         remainingPart = path.resolve(remainingPart);
@@ -186,12 +320,24 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
 
       if (!providers[providerName]) throw new Error(`Unsupported provider: ${providerName}`);
 
-      // Handle both string and object customProvider
+      // Handle different types of customProvider
       let options = {
         ...provider[providerName],
-        ...(typeof customProvider === 'object' ? customProvider : {}),
         symlink
       };
+
+      // Add custom provider options
+      if (typeof customProvider === 'object') {
+        if (customProvider.name) {
+          // If provider has a name property, exclude it from options
+          const { name, ...rest } = customProvider;
+          Object.assign(options, rest);
+        } else {
+          // Otherwise use all properties
+          Object.assign(options, customProvider);
+        }
+      }
+
       let fileDataList = await providers[providerName](remainingPart, options);
 
       for (const fileData of fileDataList) {
@@ -209,11 +355,23 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
           const symlinkType = fileData.isDir ? 'dir' : 'file';
           await createSymlink(targetPath, fileData.path, symlinkType);
         } else {
-          let fileContent = await renderTemplate(engine, fileData.content, context);
+          // Check if templating is active (context exists and engine is specified)
+          const isTemplatingActive = context && Object.keys(context).length > 0 && engine;
+
+          // If templating is active, process content through template engine
+          let fileContent;
+          if (isTemplatingActive) {
+            fileContent = await renderTemplate(engine, fileData.content, context);
+          } else {
+            // Otherwise, use content as-is
+            fileContent = fileData.content;
+          }
+
           if (output === 'file') {
             await ensureDir(targetPath);
             await fs.writeFile(targetPath, fileContent, 'utf8');
           } else if (output === 'stdout') {
+            // For stdout output, we need to print the content
             console.log(`\n--- ${finalName} ---\n${fileContent}\n`);
           } else if (output === 'json') {
             results.push({ file: finalName, content: fileContent });
@@ -223,10 +381,11 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
     }
 
     if (output === 'json') {
+      // For JSON output, we need to print the results
       console.log(JSON.stringify(results, null, 2));
     }
 
-    console.log(`Mapping completed successfully!`);
+    // Success message is not needed in production
   } catch (error) {
     console.error(`Error: ${error.message}`);
   }

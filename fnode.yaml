@@ -41,5 +41,13 @@ commands:
         - cat test/explicit-markdown.md
         - echo "\n--- Content of explicit-example.html ---"
         - cat test/explicit-example.html
+        - echo "\n--- Git Provider Examples ---"
+        - ls -la test/git-repo
+        - echo "\n--- Git Provider Examples (Explicit) ---"
+        - ls -la test/git-repo-explicit
+        - echo "\n--- Git Provider Examples with Template ---"
+        - ls -la test/git-repo-template
+        - echo "\n--- Content of index.html with Template ---"
+        - cat test/git-repo-template/index.html
 
 
