@@ -36,10 +36,12 @@ properties:
           default: false
         provider:
           description: "Custom provider options that override the defaults for specific providers"
-          type: object
-          patternProperties:
-            "^.*$":
-              type: object
+          oneOf:
+            - type: object
+              patternProperties:
+                "^.*$":
+                  type: object
+            - type: string
       required:
         - source
   provider:

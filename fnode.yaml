@@ -9,3 +9,37 @@ output: g::file://./fnet/output.yaml
 features:
   app: false
   t::dev::s::cli.fargs.default: dev
+
+# @fnet/shell-flow commands
+commands:
+  dev:
+    # it uses .fnet/dev.fnet as input
+    - fnode build --ftag dev
+    - fnode cli
+    - wdir: .workspace
+      steps:
+        - ls -l
+        - echo "\n--- Testing Text Provider ---"
+        - ls -la test
+        - echo "\n--- Content of hello.txt ---"
+        - cat test/hello.txt
+        - echo "\n--- Content of template.txt ---"
+        - cat test/template.txt
+        - echo "\n--- Content of data.json ---"
+        - cat test/data.json
+        - echo "\n--- Content of markdown.md ---"
+        - cat test/markdown.md
+        - echo "\n--- Content of example.html ---"
+        - cat test/example.html
+        - echo "\n--- Content of explicit-hello.txt ---"
+        - cat test/explicit-hello.txt
+        - echo "\n--- Content of explicit-template.txt ---"
+        - cat test/explicit-template.txt
+        - echo "\n--- Content of explicit-data.json ---"
+        - cat test/explicit-data.json
+        - echo "\n--- Content of explicit-markdown.md ---"
+        - cat test/explicit-markdown.md
+        - echo "\n--- Content of explicit-example.html ---"
+        - cat test/explicit-example.html
+
+

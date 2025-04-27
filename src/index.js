@@ -108,13 +108,21 @@ const gcloudProvider = async (source, options) => {
 
 /**
  * Returns text content as-is.
+ * Options can include a filename property to override the default name.
  */
-const textProvider = async (source, options) => [{ name: 'text.txt', content: source }];
+const textProvider = async (source, options) => [{
+  name: options?.filename || 'text.txt',
+  content: source
+}];
 
 /**
  * Parses JSON content.
+ * Options can include a filename property to override the default name.
  */
-const jsonProvider = async (source, options) => [{ name: 'data.json', content: JSON.stringify(JSON.parse(source), null, 2) }];
+const jsonProvider = async (source, options) => [{
+  name: options?.filename || 'data.json',
+  content: JSON.stringify(JSON.parse(source), null, 2)
+}];
 
 /**
  * Dynamically loads the requested template engine and processes content.
@@ -156,16 +164,44 @@ export default async ({ target, sources, output = 'file', provider = {} }) => {
 
     for (const { source, target: targetName, context, engine = 'njk', symlink = false, provider: customProvider } of sources) {
       let providerName = 'file', remainingPart = source;
-      if (source.includes('://')) [providerName, remainingPart] = source.split('://');
-      else remainingPart = path.resolve(remainingPart);
+
+      // Check if provider is explicitly defined as a string
+      if (typeof customProvider === 'string') {
+        providerName = customProvider;
+        // For text provider, don't resolve path as it contains the actual content
+        if (providerName !== 'text' && !path.isAbsolute(remainingPart)) {
+          remainingPart = path.resolve(remainingPart);
+        }
+      }
+      // Otherwise check for protocol in source
+      else if (source.includes('://')) {
+        [providerName, remainingPart] = source.split('://');
+        // Don't resolve path for text provider as it contains the actual content
+        if (providerName !== 'text' && !path.isAbsolute(remainingPart)) {
+          remainingPart = path.resolve(remainingPart);
+        }
+      } else {
+        remainingPart = path.resolve(remainingPart);
+      }
 
       if (!providers[providerName]) throw new Error(`Unsupported provider: ${providerName}`);
 
-      let options = { ...provider[providerName], ...customProvider, symlink };
+      // Handle both string and object customProvider
+      let options = {
+        ...provider[providerName],
+        ...(typeof customProvider === 'object' ? customProvider : {}),
+        symlink
+      };
       let fileDataList = await providers[providerName](remainingPart, options);
 
       for (const fileData of fileDataList) {
-        let finalName = targetName ? path.join(targetName, fileData.name) : fileData.name;
+        // For text provider, use targetName directly if available
+        let finalName;
+        if (providerName === 'text' && targetName) {
+          finalName = targetName;
+        } else {
+          finalName = targetName ? path.join(targetName, fileData.name) : fileData.name;
+        }
         let targetPath = path.join(target, finalName);
 
         if (symlink && fileData.isSymlink) {

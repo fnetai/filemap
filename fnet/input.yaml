@@ -27,8 +27,11 @@ properties:
           default: false
           description: "Determines whether to create symbolic links instead of copying files."
         provider:
-          type: object
-          description: "Custom provider configurations that can override defaults."
+          oneOf:
+            - type: object
+              description: "Custom provider configurations that can override defaults."
+            - type: string
+              description: "Provider name as a string, e.g. 'text', 'file', 'http', etc."
       required:
         - source
   output:
