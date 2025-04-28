@@ -10,10 +10,16 @@ const isWindows = os.platform() === 'win32';
 
 /**
  * Ensures the directory for a given file path exists.
+ * If the path itself is a directory, creates that directory.
  */
 const ensureDir = async (filePath) => {
-  const dir = path.dirname(filePath);
-  await fs.mkdir(dir, { recursive: true });
+  // If the path ends with a separator, it's a directory
+  if (filePath.endsWith(path.sep)) {
+    await fs.mkdir(filePath, { recursive: true });
+  } else {
+    const dir = path.dirname(filePath);
+    await fs.mkdir(dir, { recursive: true });
+  }
 };
 
 /**
@@ -27,21 +33,43 @@ const copyDirectoryRecursive = async (source, target) => {
 /**
  * Creates a symbolic link if it doesn't already exist.
  * Handles platform-specific symlink behavior.
+ * Properly handles transitions between symlinks and regular files/directories.
  */
 const createSymlink = async (targetPath, sourcePath, type) => {
   try {
-    const existingLink = await fs.lstat(targetPath).catch(() => null);
+    // Check if target already exists
+    const existingTarget = await fs.stat(targetPath).catch(() => null);
 
-    if (existingLink) {
-      const existingTarget = await fs.readlink(targetPath).catch(() => null);
-      if (existingTarget === sourcePath) {
-        console.log(`Symlink already exists: ${targetPath} → ${sourcePath}`);
-        return;
+    if (existingTarget) {
+      // Check if it's a symlink
+      const isSymlink = await fs.lstat(targetPath).then(stats => stats.isSymbolicLink()).catch(() => false);
+
+      if (isSymlink) {
+        // It's a symlink, check if it points to the same source
+        const existingLink = await fs.readlink(targetPath).catch(() => null);
+        if (existingLink === sourcePath) {
+          console.log(`Symlink already exists: ${targetPath} → ${sourcePath}`);
+          return;
+        }
+
+        // Symlink points to a different source, remove it
+        console.warn(`Symlink mismatch, removing: ${targetPath}`);
+        await fs.unlink(targetPath);
+      } else {
+        // It's a regular file or directory, remove it to create a symlink
+        console.warn(`Target exists as a regular file/directory, removing to create symlink: ${targetPath}`);
+
+        if (existingTarget.isDirectory()) {
+          // Remove directory recursively
+          await fs.rm(targetPath, { recursive: true, force: true });
+        } else {
+          // Remove file
+          await fs.unlink(targetPath);
+        }
       }
-      console.warn(`Symlink mismatch, removing: ${targetPath}`);
-      await fs.unlink(targetPath);
     }
 
+    // Create the symlink
     // On Windows, use junction for directory symlinks to avoid permission issues
     if (isWindows && type === 'dir') {
       await fs.symlink(sourcePath, targetPath, 'junction');
@@ -452,7 +480,7 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
           finalName = targetName;
         } else {
           // Check if source is a single file and target is specified
-          const isSourceSingleFile = !fileData.isDir && !fileData.isSymlink && fileDataList.length === 1;
+          const isSourceSingleFile = !fileData.isDir && fileDataList.length === 1;
 
           if (isSourceSingleFile && targetName) {
             // If source is a single file and target is specified, use target as filename
@@ -465,10 +493,24 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
         let targetPath = path.join(resolvedTarget, finalName);
 
         if (symlink && fileData.isSymlink) {
-          await ensureDir(targetPath);
+          // Create parent directory for the symlink
+          const parentDir = path.dirname(targetPath);
+          await fs.mkdir(parentDir, { recursive: true });
+
+          // Create the symlink
           const symlinkType = fileData.isDir ? 'dir' : 'file';
           await createSymlink(targetPath, fileData.path, symlinkType);
         } else if (fileData.isDir) {
+          // Check if target exists and is a symlink
+          const targetExists = await fs.stat(targetPath).catch(() => null);
+          const isTargetSymlink = targetExists && await fs.lstat(targetPath).then(stats => stats.isSymbolicLink()).catch(() => false);
+
+          if (isTargetSymlink) {
+            // Target exists as a symlink but we need a regular directory now
+            console.warn(`Target exists as a symlink, removing to create regular directory: ${targetPath}`);
+            await fs.unlink(targetPath);
+          }
+
           if (fileData.directCopy && output === 'file') {
             // Performance optimization: Direct recursive directory copy
             try {
@@ -484,6 +526,16 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
             await fs.mkdir(targetPath, { recursive: true });
           }
         } else if (fileData.directCopy && output === 'file') {
+          // Check if target exists and is a symlink
+          const targetExists = await fs.stat(targetPath).catch(() => null);
+          const isTargetSymlink = targetExists && await fs.lstat(targetPath).then(stats => stats.isSymbolicLink()).catch(() => false);
+
+          if (isTargetSymlink) {
+            // Target exists as a symlink but we need a regular file now
+            console.warn(`Target exists as a symlink, removing to create regular file: ${targetPath}`);
+            await fs.unlink(targetPath);
+          }
+
           // Performance optimization: Direct file copy without reading content
           await ensureDir(targetPath);
           await fs.copyFile(fileData.path, targetPath);
@@ -501,6 +553,16 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
           }
 
           if (output === 'file') {
+            // Check if target exists and is a symlink
+            const targetExists = await fs.stat(targetPath).catch(() => null);
+            const isTargetSymlink = targetExists && await fs.lstat(targetPath).then(stats => stats.isSymbolicLink()).catch(() => false);
+
+            if (isTargetSymlink) {
+              // Target exists as a symlink but we need a regular file now
+              console.warn(`Target exists as a symlink, removing to create regular file: ${targetPath}`);
+              await fs.unlink(targetPath);
+            }
+
             await ensureDir(targetPath);
             await fs.writeFile(targetPath, fileContent, 'utf8');
           } else if (output === 'stdout') {
