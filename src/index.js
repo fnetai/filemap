@@ -3,8 +3,10 @@ import path from 'node:path';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as fsSync from 'node:fs';
+import os from 'node:os';
 
 const execAsync = promisify(exec);
+const isWindows = os.platform() === 'win32';
 
 /**
  * Ensures the directory for a given file path exists.
@@ -15,7 +17,16 @@ const ensureDir = async (filePath) => {
 };
 
 /**
+ * Recursively copies a directory and its contents.
+ * Uses fs.cp which is available in Node.js 16.7.0+
+ */
+const copyDirectoryRecursive = async (source, target) => {
+  await fs.cp(source, target, { recursive: true });
+};
+
+/**
  * Creates a symbolic link if it doesn't already exist.
+ * Handles platform-specific symlink behavior.
  */
 const createSymlink = async (targetPath, sourcePath, type) => {
   try {
@@ -31,10 +42,21 @@ const createSymlink = async (targetPath, sourcePath, type) => {
       await fs.unlink(targetPath);
     }
 
-    await fs.symlink(sourcePath, targetPath, type);
-    console.log(`Symlink (${type}) created: ${targetPath} → ${sourcePath}`);
+    // On Windows, use junction for directory symlinks to avoid permission issues
+    if (isWindows && type === 'dir') {
+      await fs.symlink(sourcePath, targetPath, 'junction');
+      console.log(`Junction created: ${targetPath} → ${sourcePath}`);
+    } else {
+      // For files or on non-Windows platforms, use regular symlinks
+      await fs.symlink(sourcePath, targetPath, isWindows ? undefined : type);
+      console.log(`Symlink (${type}) created: ${targetPath} → ${sourcePath}`);
+    }
   } catch (error) {
     console.error(`Error creating symlink: ${error.message}`);
+    // On Windows, suggest running with admin privileges if permission denied
+    if (isWindows && error.code === 'EPERM') {
+      console.error('On Windows, creating symlinks may require administrator privileges.');
+    }
   }
 };
 
@@ -190,6 +212,14 @@ const jsonProvider = async (source, options) => [{
 }];
 
 /**
+ * Platform-independent recursive directory removal
+ * Uses fs.rm which is available in Node.js 14.14.0+
+ */
+const removeDirectory = async (dirPath) => {
+  await fs.rm(dirPath, { recursive: true, force: true });
+};
+
+/**
  * Clones a git repository and returns its files.
  * Options can include:
  * - branch: The branch to clone (default: main)
@@ -207,7 +237,8 @@ const gitProvider = async (source, options) => {
     // If the URL starts with git://, remove it
     const repoUrl = source.replace(/^git:\/\//, '');
 
-    // Simple git clone command
+    // Build git clone command
+    // Use simple git command without unnecessary parameters
     const cloneCmd = `git clone "${repoUrl}" "${tempDir}"`;
 
     // Execute the git clone command
@@ -237,7 +268,9 @@ const gitProvider = async (source, options) => {
             name: file,
             path: filePath,
             isSymlink: false,
-            isDir: true
+            isDir: true,
+            // Add directCopy flag for performance optimization
+            directCopy: true
           });
         } else {
           try {
@@ -257,8 +290,8 @@ const gitProvider = async (source, options) => {
         }
       }
 
-      // Clean up the temporary directory
-      await execAsync(`rm -rf ${tempDir}`);
+      // Clean up the temporary directory using platform-independent method
+      await removeDirectory(tempDir);
 
       return result;
     } else {
@@ -266,15 +299,15 @@ const gitProvider = async (source, options) => {
         // Read a single file
         const content = await fs.readFile(sourcePath, 'utf8');
 
-        // Clean up the temporary directory
-        await execAsync(`rm -rf ${tempDir}`);
+        // Clean up the temporary directory using platform-independent method
+        await removeDirectory(tempDir);
 
         return [{ name: path.basename(sourcePath), content }];
       } catch (err) {
         // If it's not a text file, just return the name
 
-        // Clean up the temporary directory
-        await execAsync(`rm -rf ${tempDir}`);
+        // Clean up the temporary directory using platform-independent method
+        await removeDirectory(tempDir);
 
         return [{
           name: path.basename(sourcePath),
@@ -285,7 +318,7 @@ const gitProvider = async (source, options) => {
   } catch (error) {
     // Clean up the temporary directory in case of error
     try {
-      await execAsync(`rm -rf ${tempDir}`);
+      await removeDirectory(tempDir);
     } catch (cleanupError) {
       // Silently ignore cleanup errors
     }
@@ -429,7 +462,14 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
         } else if (fileData.isDir) {
           if (fileData.directCopy && output === 'file') {
             // Performance optimization: Direct recursive directory copy
-            fsSync.cpSync(fileData.path, targetPath, { recursive: true });
+            try {
+              // Use fsSync.cpSync for synchronous directory copy (Node.js 16.7.0+)
+              fsSync.cpSync(fileData.path, targetPath, { recursive: true });
+            } catch (err) {
+              console.error(`Error copying directory: ${err.message}`);
+              // Fallback to asynchronous copy
+              await copyDirectoryRecursive(fileData.path, targetPath);
+            }
           } else {
             // If it's a directory, create it but don't write any content
             await fs.mkdir(targetPath, { recursive: true });
