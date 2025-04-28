@@ -451,7 +451,16 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
         if (providerName === 'text' && targetName) {
           finalName = targetName;
         } else {
-          finalName = targetName ? path.join(targetName, fileData.name) : fileData.name;
+          // Check if source is a single file and target is specified
+          const isSourceSingleFile = !fileData.isDir && !fileData.isSymlink && fileDataList.length === 1;
+
+          if (isSourceSingleFile && targetName) {
+            // If source is a single file and target is specified, use target as filename
+            finalName = targetName;
+          } else {
+            // Otherwise, join target and filename
+            finalName = targetName ? path.join(targetName, fileData.name) : fileData.name;
+          }
         }
         let targetPath = path.join(resolvedTarget, finalName);
 

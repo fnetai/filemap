@@ -15,6 +15,7 @@ commands:
   test:
     - fnode build --ftag dev
     - fnode cli
+    - echo: Listing files in .workspace/test
     - ls -l .workspace/test
 
   dev:
