@@ -12,6 +12,11 @@ features:
 
 # @fnet/shell-flow commands
 commands:
+  test:
+    - fnode build --ftag dev
+    - fnode cli
+    - ls -l .workspace/test
+
   dev:
     # it uses .fnet/dev.fnet as input
     - fnode build --ftag dev

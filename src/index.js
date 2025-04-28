@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
+import * as fsSync from 'node:fs';
 
 const execAsync = promisify(exec);
 
@@ -38,12 +39,14 @@ const createSymlink = async (targetPath, sourcePath, type) => {
 };
 
 /**
- * Reads local files or directories. Supports symlink creation.
+ * Reads local files or directories. Supports symlink creation and recursive directory traversal.
+ * Performance optimized to avoid reading file content when not needed.
  */
 const fileProvider = async (source, options) => {
   const absolutePath = path.resolve(source);
   const stat = await fs.stat(absolutePath);
 
+  // Handle symlink case - no change needed
   if (options?.symlink) {
     return [{
       name: path.basename(absolutePath),
@@ -53,16 +56,74 @@ const fileProvider = async (source, options) => {
     }];
   }
 
+  // Check if templating is active
+  const isTemplatingActive = options?.context && Object.keys(options?.context || {}).length > 0 && options?.engine;
+
+  // For directories
   if (stat.isDirectory()) {
     const files = await fs.readdir(absolutePath);
-    return Promise.all(
-      files.map(async (file) => ({
-        name: file,
-        content: await fs.readFile(path.join(absolutePath, file), 'utf8'),
-      }))
-    );
+    const result = [];
+
+    for (const file of files) {
+      const filePath = path.join(absolutePath, file);
+      const fileStat = await fs.stat(filePath);
+
+      if (fileStat.isDirectory()) {
+        // For directories, add them as directory entries
+        result.push({
+          name: file,
+          path: filePath,
+          isSymlink: false,
+          isDir: true,
+          // Flag for direct copy if templating is not active
+          directCopy: !isTemplatingActive
+        });
+      } else {
+        // If templating is not active, don't read content
+        if (!isTemplatingActive) {
+          result.push({
+            name: file,
+            path: filePath,
+            isSymlink: false,
+            isDir: false,
+            // Flag to indicate direct copy is possible
+            directCopy: true
+          });
+        } else {
+          try {
+            // Only read content when templating is active
+            const content = await fs.readFile(filePath, 'utf8');
+            result.push({
+              name: file,
+              content
+            });
+          } catch (err) {
+            // If it's not a text file, just return the name
+            result.push({
+              name: file,
+              content: `[Binary file: ${file}]`
+            });
+          }
+        }
+      }
+    }
+
+    return result;
   }
 
+  // For single files
+  if (!isTemplatingActive) {
+    // If templating is not active, don't read content
+    return [{
+      name: path.basename(absolutePath),
+      path: absolutePath,
+      isSymlink: false,
+      isDir: false,
+      directCopy: true
+    }];
+  }
+
+  // Only read content when templating is active
   return [{ name: path.basename(absolutePath), content: await fs.readFile(absolutePath, 'utf8') }];
 };
 
@@ -331,7 +392,10 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
       // Handle different types of customProvider
       let options = {
         ...provider[providerName],
-        symlink
+        symlink,
+        // Pass context and engine to provider for templating check
+        context,
+        engine
       };
 
       // Add custom provider options
@@ -362,6 +426,18 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
           await ensureDir(targetPath);
           const symlinkType = fileData.isDir ? 'dir' : 'file';
           await createSymlink(targetPath, fileData.path, symlinkType);
+        } else if (fileData.isDir) {
+          if (fileData.directCopy && output === 'file') {
+            // Performance optimization: Direct recursive directory copy
+            fsSync.cpSync(fileData.path, targetPath, { recursive: true });
+          } else {
+            // If it's a directory, create it but don't write any content
+            await fs.mkdir(targetPath, { recursive: true });
+          }
+        } else if (fileData.directCopy && output === 'file') {
+          // Performance optimization: Direct file copy without reading content
+          await ensureDir(targetPath);
+          await fs.copyFile(fileData.path, targetPath);
         } else {
           // Check if templating is active (context exists and engine is specified)
           const isTemplatingActive = context && Object.keys(context).length > 0 && engine;
