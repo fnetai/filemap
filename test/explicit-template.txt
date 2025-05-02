@@ -1,1 +1,0 @@
-Explicit provider with template - Hello Explicit World!
