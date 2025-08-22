@@ -1,19 +1,19 @@
 # @fnet/filemap
 
-@fnet/filemap is a utility that helps you efficiently map and process files from various sources to a target directory. It supports reading, transforming, and organizing files sourced from local file systems, URLs, and cloud storage, streamlining the management of file-based workflows.
+@fnet/filemap helps you map and process files from various sources into a target directory. It streamlines fetching, organizing, and optionally transforming content from local paths and remote sources.
 
 ## How It Works
 
-This project operates by taking a list of file sources, fetching the required content, and optionally transforming it using templates. The processed files can either be outputted to a specified directory, console, or in JSON format. It supports creating symlinks for files, parsing JSON, and rendering templates using Nunjucks or Handlebars.
+Provide a list of sources and a target. The tool gathers content from each source, optionally renders it via a template engine when context is provided, and outputs either to files, to the console, or as JSON.
 
 ## Key Features
 
-- **Versatile Source Support**: Handles files from the local file system, HTTP URLs, AWS S3, and Google Cloud Storage.
-- **Symlink Creation**: Optionally creates symbolic links instead of copying content.
-- **Template Rendering**: Processes file content with dynamic context using Nunjucks or Handlebars template engines.
-- **Multiple Output Options**: Output processed files to a directory, standard output, or as JSON.
-- **Error Handling**: Provides console feedback for operations, ensuring transparency and error notification.
+- Multiple sources: local files, HTTP/HTTPS, Git, AWS S3, Google Cloud Storage, text/JSON
+- Template rendering: Nunjucks and Handlebars
+- Symlink support with cross‑platform behavior
+- Flexible outputs: directory, stdout, or JSON
+- Performance‑optimized when templating is off
 
 ## Conclusion
 
-@fnet/filemap simplifies the process of managing files from multiple sources, offering a reliable way to fetch, process, and store them according to your workflow needs. Whether you are dealing with simple text files or more complex cloud storage structures, this utility makes file mapping and processing straightforward and efficient.
+@fnet/filemap simplifies managing files from diverse sources so you can focus on your workflow. Whether you’re working with simple text or cloud-stored assets, it makes mapping and processing straightforward.

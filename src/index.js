@@ -48,17 +48,13 @@ const createSymlink = async (targetPath, sourcePath, type) => {
         // It's a symlink, check if it points to the same source
         const existingLink = await fs.readlink(targetPath).catch(() => null);
         if (existingLink === sourcePath) {
-          console.log(`Symlink already exists: ${targetPath} → ${sourcePath}`);
           return;
         }
 
         // Symlink points to a different source, remove it
-        console.warn(`Symlink mismatch, removing: ${targetPath}`);
         await fs.unlink(targetPath);
       } else {
         // It's a regular file or directory, remove it to create a symlink
-        console.warn(`Target exists as a regular file/directory, removing to create symlink: ${targetPath}`);
-
         if (existingTarget.isDirectory()) {
           // Remove directory recursively
           await fs.rm(targetPath, { recursive: true, force: true });
@@ -73,11 +69,12 @@ const createSymlink = async (targetPath, sourcePath, type) => {
     // On Windows, use junction for directory symlinks to avoid permission issues
     if (isWindows && type === 'dir') {
       await fs.symlink(sourcePath, targetPath, 'junction');
-      console.log(`Junction created: ${targetPath} → ${sourcePath}`);
+    } else if (isWindows && type === 'file') {
+      // Explicitly set 'file' on Windows for file symlinks
+      await fs.symlink(sourcePath, targetPath, 'file');
     } else {
-      // For files or on non-Windows platforms, use regular symlinks
-      await fs.symlink(sourcePath, targetPath, isWindows ? undefined : type);
-      console.log(`Symlink (${type}) created: ${targetPath} → ${sourcePath}`);
+      // For files on non-Windows platforms, use regular symlinks with explicit type
+      await fs.symlink(sourcePath, targetPath, type);
     }
   } catch (error) {
     console.error(`Error creating symlink: ${error.message}`);
@@ -111,6 +108,33 @@ const fileProvider = async (source, options) => {
 
   // For directories
   if (stat.isDirectory()) {
+    // If templating is active, recursively traverse and return files with relative names and content
+    if (isTemplatingActive) {
+      const walk = async (dir, base) => {
+        const entries = await fs.readdir(dir);
+        const collected = [];
+        for (const entry of entries) {
+          const fullPath = path.join(dir, entry);
+          const relName = path.join(base, entry);
+          const st = await fs.stat(fullPath);
+          if (st.isDirectory()) {
+            const nested = await walk(fullPath, relName);
+            collected.push(...nested);
+          } else {
+            try {
+              const content = await fs.readFile(fullPath, 'utf8');
+              collected.push({ name: relName, content });
+            } catch (err) {
+              collected.push({ name: relName, content: `[Binary file: ${entry}]` });
+            }
+          }
+        }
+        return collected;
+      };
+      return await walk(absolutePath, '');
+    }
+
+    // If templating is not active, list immediate children with directCopy flags
     const files = await fs.readdir(absolutePath);
     const result = [];
 
@@ -126,35 +150,18 @@ const fileProvider = async (source, options) => {
           isSymlink: false,
           isDir: true,
           // Flag for direct copy if templating is not active
-          directCopy: !isTemplatingActive
+          directCopy: true
         });
       } else {
         // If templating is not active, don't read content
-        if (!isTemplatingActive) {
-          result.push({
-            name: file,
-            path: filePath,
-            isSymlink: false,
-            isDir: false,
-            // Flag to indicate direct copy is possible
-            directCopy: true
-          });
-        } else {
-          try {
-            // Only read content when templating is active
-            const content = await fs.readFile(filePath, 'utf8');
-            result.push({
-              name: file,
-              content
-            });
-          } catch (err) {
-            // If it's not a text file, just return the name
-            result.push({
-              name: file,
-              content: `[Binary file: ${file}]`
-            });
-          }
-        }
+        result.push({
+          name: file,
+          path: filePath,
+          isSymlink: false,
+          isDir: false,
+          // Flag to indicate direct copy is possible
+          directCopy: true
+        });
       }
     }
 
@@ -178,13 +185,16 @@ const fileProvider = async (source, options) => {
 };
 
 /**
- * Fetches content from an HTTP URL using built-in fetch.
+ * Fetches content from an HTTP/HTTPS URL using built-in fetch.
  */
 const httpProvider = async (source, options) => {
   const headers = options?.headers || {};
-  const response = await fetch(`http://${source}`, { headers });
-  if (!response.ok) throw new Error(`Failed to fetch http://${source}`);
-  return [{ name: path.basename(source), content: await response.text() }];
+  const url = /^(http|https):\/\//.test(source) ? source : `http://${source}`;
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new Error(`Failed to fetch ${url}`);
+  const urlPath = new URL(url).pathname;
+  const name = path.basename(urlPath) || 'index.html';
+  return [{ name, content: await response.text() }];
 };
 
 /**
@@ -265,12 +275,24 @@ const gitProvider = async (source, options) => {
     // If the URL starts with git://, remove it
     const repoUrl = source.replace(/^git:\/\//, '');
 
-    // Build git clone command
-    // Use simple git command without unnecessary parameters
-    const cloneCmd = `git clone "${repoUrl}" "${tempDir}"`;
+    // Build git clone command with optional branch and depth
+    const args = ['clone'];
+    if (options?.branch) {
+      args.push('-b', options.branch);
+    }
+    if (options?.depth) {
+      args.push(`--depth=${options.depth}`);
+    }
+    args.push(repoUrl, tempDir);
+    const cloneCmd = `git ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`;
 
     // Execute the git clone command
     await execAsync(cloneCmd);
+
+    // Initialize submodules if requested
+    if (options?.submodules) {
+      await execAsync(`git -C "${tempDir}" submodule update --init --recursive`);
+    }
 
     // Get the path option if provided
     const subPath = options?.path || '';
@@ -393,6 +415,7 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
     const providers = {
       file: fileProvider,
       http: httpProvider,
+      https: httpProvider,
       aws: awsProvider,
       gcloud: gcloudProvider,
       text: textProvider,
@@ -411,16 +434,16 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
           // Provider is a string like "text" or "git"
           providerName = customProvider;
 
-          // For text provider, don't resolve path as it contains the actual content
-          if (providerName !== 'text' && providerName !== 'git' && !path.isAbsolute(remainingPart)) {
+          // Resolve filesystem paths only for the file provider
+          if (providerName === 'file' && !path.isAbsolute(remainingPart)) {
             remainingPart = wdir ? path.resolve(wdir, remainingPart) : path.resolve(remainingPart);
           }
         } else if (typeof customProvider === 'object' && customProvider.name) {
           // Provider is an object with a name property
           providerName = customProvider.name;
 
-          // For text provider, don't resolve path as it contains the actual content
-          if (providerName !== 'text' && providerName !== 'git' && !path.isAbsolute(remainingPart)) {
+          // Resolve filesystem paths only for the file provider
+          if (providerName === 'file' && !path.isAbsolute(remainingPart)) {
             remainingPart = wdir ? path.resolve(wdir, remainingPart) : path.resolve(remainingPart);
           }
         }
@@ -431,20 +454,19 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
         providerName = source.substring(0, protocolSeparatorIndex);
 
         // Special handling for different providers
-        if (providerName === 'text') {
-          // For text provider, extract everything after the protocol
+        if (providerName === 'text' || providerName === 'git') {
+          // For text and git providers, extract everything after the protocol
           remainingPart = source.substring(protocolSeparatorIndex + 3);
-        } else if (providerName === 'git') {
-          // For git provider, extract everything after the protocol
-          remainingPart = source.substring(protocolSeparatorIndex + 3);
+        } else if (providerName === 'http' || providerName === 'https') {
+          // Preserve full URL including scheme for HTTP(S)
+          remainingPart = source;
         } else {
-          // For other providers, split at the first protocol separator
+          // For other providers, just extract everything after the protocol without path resolution
           remainingPart = source.substring(protocolSeparatorIndex + 3);
-          if (!path.isAbsolute(remainingPart)) {
-            remainingPart = wdir ? path.resolve(wdir, remainingPart) : path.resolve(remainingPart);
-          }
         }
       } else {
+        // Default to file provider for plain paths
+        providerName = 'file';
         remainingPart = wdir ? path.resolve(wdir, remainingPart) : path.resolve(remainingPart);
       }
 
@@ -483,8 +505,8 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
           const isSourceSingleFile = !fileData.isDir && fileDataList.length === 1;
 
           if (isSourceSingleFile && targetName) {
-            // If source is a single file and target is specified, use target as filename
-            finalName = targetName;
+            // When source is a single file and target is set, create a folder and put the file inside it
+            finalName = path.join(targetName, fileData.name);
           } else {
             // Otherwise, join target and filename
             finalName = targetName ? path.join(targetName, fileData.name) : fileData.name;
@@ -507,7 +529,6 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
 
           if (isTargetSymlink) {
             // Target exists as a symlink but we need a regular directory now
-            console.warn(`Target exists as a symlink, removing to create regular directory: ${targetPath}`);
             await fs.unlink(targetPath);
           }
 
@@ -522,7 +543,7 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
               await copyDirectoryRecursive(fileData.path, targetPath);
             }
           } else {
-            // If it's a directory, create it but don't write any content
+            // If it's a directory and templating is active, we will process files recursively.
             await fs.mkdir(targetPath, { recursive: true });
           }
         } else if (fileData.directCopy && output === 'file') {
@@ -532,7 +553,6 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
 
           if (isTargetSymlink) {
             // Target exists as a symlink but we need a regular file now
-            console.warn(`Target exists as a symlink, removing to create regular file: ${targetPath}`);
             await fs.unlink(targetPath);
           }
 
@@ -559,7 +579,6 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
 
             if (isTargetSymlink) {
               // Target exists as a symlink but we need a regular file now
-              console.warn(`Target exists as a symlink, removing to create regular file: ${targetPath}`);
               await fs.unlink(targetPath);
             }
 

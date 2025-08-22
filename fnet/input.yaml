@@ -8,39 +8,164 @@ properties:
     type: array
     items:
       type: object
+      additionalProperties: false
       properties:
         source:
           type: string
-          description: "The source from which to fetch files, supports multiple protocols and providers."
+          description: >-
+            String identifier for the source. Supports explicit provider protocols
+            (e.g., text://, git://, http://, https://, aws://, gcloud://) or plain
+            file paths for the file provider.
         target:
           type: string
-          description: "Optional target subdirectory within the main target directory for output."
+          description: >-
+            If set and the source is a single file, a folder with this name will be
+            created and the file will be placed inside it. For directories, acts as
+            a subdirectory relative to the main target.
         context:
           type: object
           description: "Context data to be used with the templating engine for dynamic content rendering."
         engine:
           type: string
           default: "njk"
-          description: "Template engine to use, defaults to 'njk' (Nunjucks)."
+          enum: ["njk", "nunjucks", "hbr", "handlebars"]
+          description: "Template engine to use. Only effective when 'context' is provided."
         symlink:
           type: boolean
           default: false
-          description: "Determines whether to create symbolic links instead of copying files."
+          description: "Create symbolic links instead of copying when applicable."
         provider:
+          description: "Explicit provider selection or provider-specific options."
           oneOf:
-            - type: object
-              description: "Custom provider configurations that can override defaults."
             - type: string
-              description: "Provider name as a string, e.g. 'text', 'file', 'http', etc."
+              enum: ["file", "http", "https", "aws", "gcloud", "text", "json", "git"]
+              description: "Provider name."
+            - type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  enum: ["file", "http", "https", "aws", "gcloud", "text", "json", "git"]
+                # HTTP(S)
+                headers:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: "HTTP headers (for http/https providers)."
+                # AWS S3
+                region:
+                  type: string
+                  description: "AWS region (aws provider)."
+                accessKeyId:
+                  type: string
+                  description: "AWS access key ID (aws provider)."
+                secretAccessKey:
+                  type: string
+                  description: "AWS secret access key (aws provider)."
+                # Google Cloud Storage
+                projectId:
+                  type: string
+                  description: "GCP project ID (gcloud provider)."
+                keyFilename:
+                  type: string
+                  description: "Path to GCP credentials JSON file (gcloud provider)."
+                # Text/JSON
+                filename:
+                  type: string
+                  description: "Suggested filename for text/json providers."
+                # Git
+                branch:
+                  type: string
+                  description: "Git branch to checkout (git provider)."
+                depth:
+                  type: integer
+                  minimum: 1
+                  description: "Shallow clone depth (git provider)."
+                submodules:
+                  type: boolean
+                  description: "Whether to initialize submodules (git provider)."
+                path:
+                  type: string
+                  description: "Sub-path within the repository to extract (git provider)."
       required:
         - source
   output:
     type: string
     default: "file"
-    description: "Output format; options include 'file', 'stdout', or 'json'."
+    enum: ["file", "stdout", "json"]
+    description: "Output format."
   provider:
     type: object
-    description: "Default provider configurations for various source types."
+    description: >-
+      Default provider configurations for various source types, applied unless overridden by sources[].provider.
+    additionalProperties: false
+    properties:
+      file:
+        type: object
+        additionalProperties: false
+      http:
+        type: object
+        additionalProperties: false
+        properties:
+          headers:
+            type: object
+            additionalProperties:
+              type: string
+      https:
+        type: object
+        additionalProperties: false
+        properties:
+          headers:
+            type: object
+            additionalProperties:
+              type: string
+      aws:
+        type: object
+        additionalProperties: false
+        properties:
+          region:
+            type: string
+            default: "us-east-1"
+          accessKeyId:
+            type: string
+          secretAccessKey:
+            type: string
+      gcloud:
+        type: object
+        additionalProperties: false
+        properties:
+          projectId:
+            type: string
+          keyFilename:
+            type: string
+      text:
+        type: object
+        additionalProperties: false
+        properties:
+          filename:
+            type: string
+      json:
+        type: object
+        additionalProperties: false
+        properties:
+          filename:
+            type: string
+      git:
+        type: object
+        additionalProperties: false
+        properties:
+          branch:
+            type: string
+          depth:
+            type: integer
+            minimum: 1
+          submodules:
+            type: boolean
+          path:
+            type: string
+  wdir:
+    type: string
+    description: "Optional working directory used to resolve relative file paths for the file provider."
 required:
   - target
   - sources

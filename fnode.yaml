@@ -4,7 +4,6 @@ ai::name: "@fnet/filemap"
 s::repo.url: https://gitlab.com/fnetai/filemap.git
 
 input: g::file://./fnet/input.yaml
-output: g::file://./fnet/output.yaml
 
 features:
   app: false
