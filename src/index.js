@@ -27,7 +27,7 @@ const ensureDir = async (filePath) => {
  * Uses fs.cp which is available in Node.js 16.7.0+
  */
 const copyDirectoryRecursive = async (source, target) => {
-  await fs.cp(source, target, { recursive: true });
+  await fs.cp(source, target, { recursive: true, force: true });
 };
 
 /**
@@ -505,8 +505,24 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
           const isSourceSingleFile = !fileData.isDir && fileDataList.length === 1;
 
           if (isSourceSingleFile && targetName) {
-            // When source is a single file and target is set, create a folder and put the file inside it
-            finalName = path.join(targetName, fileData.name);
+            // Heuristic: decide whether targetName represents a filename override or a folder
+            const looksLikeDir = /[\\\/]$/.test(targetName);
+            const targetAbs = path.join(resolvedTarget, targetName);
+            const targetStat = await fs.stat(targetAbs).catch(() => null);
+            const isExistingDir = !!(targetStat && targetStat.isDirectory());
+            const isExistingFile = !!(targetStat && targetStat.isFile());
+            const hasExtension = path.extname(targetName) !== '';
+
+            if (looksLikeDir || isExistingDir) {
+              // Treat as folder: place the file inside
+              finalName = path.join(targetName, fileData.name);
+            } else if (hasExtension || isExistingFile) {
+              // Treat as explicit filename override
+              finalName = targetName;
+            } else {
+              // Default: treat as folder
+              finalName = path.join(targetName, fileData.name);
+            }
           } else {
             // Otherwise, join target and filename
             finalName = targetName ? path.join(targetName, fileData.name) : fileData.name;
@@ -530,13 +546,16 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
           if (isTargetSymlink) {
             // Target exists as a symlink but we need a regular directory now
             await fs.unlink(targetPath);
+          } else if (targetExists && targetExists.isFile()) {
+            // Target exists as a regular file, remove it to allow directory creation/copy
+            await fs.unlink(targetPath);
           }
 
           if (fileData.directCopy && output === 'file') {
             // Performance optimization: Direct recursive directory copy
             try {
               // Use fsSync.cpSync for synchronous directory copy (Node.js 16.7.0+)
-              fsSync.cpSync(fileData.path, targetPath, { recursive: true });
+              fsSync.cpSync(fileData.path, targetPath, { recursive: true, force: true });
             } catch (err) {
               console.error(`Error copying directory: ${err.message}`);
               // Fallback to asynchronous copy
@@ -554,6 +573,9 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
           if (isTargetSymlink) {
             // Target exists as a symlink but we need a regular file now
             await fs.unlink(targetPath);
+          } else if (targetExists && targetExists.isDirectory()) {
+            // Target exists as a directory, remove it to allow file creation
+            await removeDirectory(targetPath);
           }
 
           // Performance optimization: Direct file copy without reading content
@@ -580,6 +602,9 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
             if (isTargetSymlink) {
               // Target exists as a symlink but we need a regular file now
               await fs.unlink(targetPath);
+            } else if (targetExists && targetExists.isDirectory()) {
+              // Target exists as a directory; remove it to allow file creation
+              await removeDirectory(targetPath);
             }
 
             await ensureDir(targetPath);
