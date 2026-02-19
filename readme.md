@@ -4,12 +4,13 @@
 
 ## How It Works
 
-Provide a list of sources and a target. The tool gathers content from each source, optionally renders it via a template engine when context is provided, and outputs either to files, to the console, or as JSON. Use protocol syntax (`file://`, `http://`, `text://`, `json://`) for cleaner configurations.
+Provide a list of sources and a target. The tool gathers content from each source, optionally renders it via a template engine when context is provided, and outputs either to files, to the console, or as JSON. Use protocol syntax (`file://`, `http://`, `text://`, `json://`, `archive://`) for cleaner configurations.
 
 ## Key Features
 
-- **Multiple sources**: local files, HTTP/HTTPS, inline text/JSON
-- **Protocol syntax**: `file://`, `http://`, `https://`, `text://`, `json://`
+- **Multiple sources**: local files, HTTP/HTTPS, inline text/JSON, archives
+- **Protocol syntax**: `file://`, `http://`, `https://`, `text://`, `json://`, `archive://`
+- **Archive extraction**: ZIP, TAR, TAR.GZ with zero dependencies
 - **Template rendering**: Nunjucks and Handlebars with context variables
 - **Symlink support**: cross-platform file and directory symlinks
 - **Flexible outputs**: file, stdout, or JSON

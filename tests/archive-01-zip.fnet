@@ -1,0 +1,6 @@
+target: output/archive-01-zip
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample.zip
+    provider: archive
+

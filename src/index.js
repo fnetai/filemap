@@ -4,7 +4,7 @@ import path from 'node:path';
 import * as fsSync from 'node:fs';
 
 // Import provider modules
-import { fileProvider, httpProvider, textProvider, jsonProvider } from './providers/index.js';
+import { fileProvider, httpProvider, textProvider, jsonProvider, archiveProvider } from './providers/index.js';
 
 // Import utility modules
 import { ensureDir, copyDirectoryRecursive, createSymlink } from './utils/fs.js';
@@ -31,6 +31,7 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
       https: httpProvider,
       text: textProvider,
       json: jsonProvider,
+      archive: archiveProvider,
     };
 
     let results = [];

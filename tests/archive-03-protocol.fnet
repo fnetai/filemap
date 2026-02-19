@@ -1,0 +1,5 @@
+target: output/archive-03-protocol
+wdir: .
+sources:
+  - source: archive://../tests/fixtures/sample.zip
+

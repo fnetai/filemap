@@ -7,4 +7,5 @@ export { fileProvider } from './file.js';
 export { httpProvider } from './http.js';
 export { textProvider } from './text.js';
 export { jsonProvider } from './json.js';
+export { archiveProvider } from './archive.js';
 
