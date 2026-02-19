@@ -1,0 +1,7 @@
+target: output/file-03-symlink
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample.txt
+    provider: file
+    symlink: true
+

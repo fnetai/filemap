@@ -1,0 +1,11 @@
+target: output/template-01-nunjucks
+wdir: .
+sources:
+  - source: ../tests/fixtures/template.njk
+    provider: file
+    context:
+      name: MyProject
+      version: 1.0.0
+    engine: nunjucks
+    target: project-info.txt
+

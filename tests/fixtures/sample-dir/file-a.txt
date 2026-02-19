@@ -1,0 +1,2 @@
+File A content - part of sample directory fixture.
+

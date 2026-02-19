@@ -1,0 +1,7 @@
+target: output/json-01-basic
+wdir: .
+sources:
+  - source: '{"name": "filemap", "version": "1.0.0", "description": "File mapping tool"}'
+    provider: json
+    target: config.json
+

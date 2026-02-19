@@ -1,0 +1,9 @@
+target: output/text-01-basic
+wdir: .
+sources:
+  - source: |
+      This is a text provider test.
+      It creates a file from inline text content.
+    provider: text
+    target: generated.txt
+

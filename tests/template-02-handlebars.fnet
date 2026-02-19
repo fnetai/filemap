@@ -1,0 +1,11 @@
+target: output/template-02-handlebars
+wdir: .
+sources:
+  - source: ../tests/fixtures/template.hbr
+    provider: file
+    context:
+      name: MyProject
+      version: 2.0.0
+    engine: handlebars
+    target: project-info.txt
+

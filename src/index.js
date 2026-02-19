@@ -1,11 +1,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { exec } from 'node:child_process';
-import { promisify } from 'node:util';
 import * as fsSync from 'node:fs';
 import os from 'node:os';
 
-const execAsync = promisify(exec);
 const isWindows = os.platform() === 'win32';
 
 /**
@@ -198,40 +195,6 @@ const httpProvider = async (source, options) => {
 };
 
 /**
- * Fetches content from an AWS S3 bucket using dynamic import.
- */
-const awsProvider = async (source, options) => {
-  const { S3Client, GetObjectCommand } = await import('@aws-sdk/client-s3');
-  const { region = 'us-east-1', accessKeyId, secretAccessKey } = options || {};
-
-  const [bucket, ...filePathParts] = source.split('/');
-  const filePath = filePathParts.join('/');
-
-  const client = new S3Client({ region, credentials: { accessKeyId, secretAccessKey } });
-  const command = new GetObjectCommand({ Bucket: bucket, Key: filePath });
-  const response = await client.send(command);
-
-  return [{ name: path.basename(filePath), content: await response.Body.transformToString() }];
-};
-
-/**
- * Fetches content from Google Cloud Storage using dynamic import.
- */
-const gcloudProvider = async (source, options) => {
-  const { Storage } = await import('@google-cloud/storage');
-  const { projectId, keyFilename } = options || {};
-
-  const [bucket, ...filePathParts] = source.split('/');
-  const filePath = filePathParts.join('/');
-
-  const storage = new Storage({ projectId, keyFilename });
-  const file = storage.bucket(bucket).file(filePath);
-  const [content] = await file.download();
-
-  return [{ name: path.basename(filePath), content: content.toString() }];
-};
-
-/**
  * Returns text content as-is.
  * Options can include a filename property to override the default name.
  */
@@ -248,134 +211,6 @@ const jsonProvider = async (source, options) => [{
   name: options?.filename || 'data.json',
   content: JSON.stringify(JSON.parse(source), null, 2)
 }];
-
-/**
- * Platform-independent recursive directory removal
- * Uses fs.rm which is available in Node.js 14.14.0+
- */
-const removeDirectory = async (dirPath) => {
-  await fs.rm(dirPath, { recursive: true, force: true });
-};
-
-/**
- * Clones a git repository and returns its files.
- * Options can include:
- * - branch: The branch to clone (default: main)
- * - depth: The depth of the clone (default: 1)
- * - submodules: Whether to clone submodules (default: false)
- * - path: Specific path within the repository to clone
- */
-const gitProvider = async (source, options) => {
-  // Create a temporary directory for the clone
-  const tempDir = path.join(process.cwd(), '.git-temp', Date.now().toString());
-  await fs.mkdir(tempDir, { recursive: true });
-
-  try {
-    // Ensure the source URL is properly formatted
-    // If the URL starts with git://, remove it
-    const repoUrl = source.replace(/^git:\/\//, '');
-
-    // Build git clone command with optional branch and depth
-    const args = ['clone'];
-    if (options?.branch) {
-      args.push('-b', options.branch);
-    }
-    if (options?.depth) {
-      args.push(`--depth=${options.depth}`);
-    }
-    args.push(repoUrl, tempDir);
-    const cloneCmd = `git ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`;
-
-    // Execute the git clone command
-    await execAsync(cloneCmd);
-
-    // Initialize submodules if requested
-    if (options?.submodules) {
-      await execAsync(`git -C "${tempDir}" submodule update --init --recursive`);
-    }
-
-    // Get the path option if provided
-    const subPath = options?.path || '';
-
-    // Determine the path to read files from
-    const sourcePath = subPath ? path.join(tempDir, subPath) : tempDir;
-    const stat = await fs.stat(sourcePath);
-
-    if (stat.isDirectory()) {
-      // Read all files from the directory
-      const files = await fs.readdir(sourcePath);
-      const result = [];
-
-      for (const file of files) {
-        // Skip .git directory
-        if (file === '.git') continue;
-
-        const filePath = path.join(sourcePath, file);
-        const fileStat = await fs.stat(filePath);
-
-        if (fileStat.isDirectory()) {
-          result.push({
-            name: file,
-            path: filePath,
-            isSymlink: false,
-            isDir: true,
-            // Add directCopy flag for performance optimization
-            directCopy: true
-          });
-        } else {
-          try {
-            // Try to read as text
-            const content = await fs.readFile(filePath, 'utf8');
-            result.push({
-              name: file,
-              content
-            });
-          } catch (err) {
-            // If it's not a text file, just return the name
-            result.push({
-              name: file,
-              content: `[Binary file: ${file}]`
-            });
-          }
-        }
-      }
-
-      // Clean up the temporary directory using platform-independent method
-      await removeDirectory(tempDir);
-
-      return result;
-    } else {
-      try {
-        // Read a single file
-        const content = await fs.readFile(sourcePath, 'utf8');
-
-        // Clean up the temporary directory using platform-independent method
-        await removeDirectory(tempDir);
-
-        return [{ name: path.basename(sourcePath), content }];
-      } catch (err) {
-        // If it's not a text file, just return the name
-
-        // Clean up the temporary directory using platform-independent method
-        await removeDirectory(tempDir);
-
-        return [{
-          name: path.basename(sourcePath),
-          content: `[Binary file: ${path.basename(sourcePath)}]`
-        }];
-      }
-    }
-  } catch (error) {
-    // Clean up the temporary directory in case of error
-    try {
-      await removeDirectory(tempDir);
-    } catch (cleanupError) {
-      // Silently ignore cleanup errors
-    }
-
-    throw new Error(`Git provider error: ${error.message}`);
-  }
-};
 
 /**
  * Dynamically loads the requested template engine and processes content.
@@ -416,11 +251,8 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
       file: fileProvider,
       http: httpProvider,
       https: httpProvider,
-      aws: awsProvider,
-      gcloud: gcloudProvider,
       text: textProvider,
       json: jsonProvider,
-      git: gitProvider,
     };
 
     let results = [];
@@ -454,8 +286,8 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
         providerName = source.substring(0, protocolSeparatorIndex);
 
         // Special handling for different providers
-        if (providerName === 'text' || providerName === 'git') {
-          // For text and git providers, extract everything after the protocol
+        if (providerName === 'text') {
+          // For text provider, extract everything after the protocol
           remainingPart = source.substring(protocolSeparatorIndex + 3);
         } else if (providerName === 'http' || providerName === 'https') {
           // Preserve full URL including scheme for HTTP(S)
@@ -575,7 +407,7 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
             await fs.unlink(targetPath);
           } else if (targetExists && targetExists.isDirectory()) {
             // Target exists as a directory, remove it to allow file creation
-            await removeDirectory(targetPath);
+            await fs.rm(targetPath, { recursive: true, force: true });
           }
 
           // Performance optimization: Direct file copy without reading content
@@ -604,7 +436,7 @@ export default async ({ target, sources, output = 'file', provider = {}, wdir })
               await fs.unlink(targetPath);
             } else if (targetExists && targetExists.isDirectory()) {
               // Target exists as a directory; remove it to allow file creation
-              await removeDirectory(targetPath);
+              await fs.rm(targetPath, { recursive: true, force: true });
             }
 
             await ensureDir(targetPath);

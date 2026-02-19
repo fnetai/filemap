@@ -2,7 +2,7 @@
 
 ## Overview
 
-`@fnet/filemap` maps and manages files from various sources into a target directory. It supports multiple providers: local files, HTTP/HTTPS, AWS S3, Google Cloud Storage, Git repositories, and direct text/JSON content. It supports templating with Nunjucks or Handlebars and is optimized to avoid unnecessary file reads (direct copy when templating is off). It also handles cross-platform symlinks and safe transitions between symlinks and regular files/directories.
+`@fnet/filemap` maps and manages files from various sources into a target directory. It supports multiple providers: local files, HTTP/HTTPS, and direct text/JSON content. It supports templating with Nunjucks or Handlebars and is optimized to avoid unnecessary file reads (direct copy when templating is off). It also handles cross-platform symlinks and safe transitions between symlinks and regular files/directories.
 
 ## Installation
 
@@ -93,30 +93,6 @@ await fileMap({
 });
 ```
 
-### AWS S3 and Google Cloud Storage
-
-Fetch files from AWS S3 or Google Cloud Storage and store locally.
-
-```javascript
-import fileMap from '@fnet/filemap';
-
-await fileMap({
-  target: './cloud-output',
-  sources: [
-    {
-      // AWS S3
-      source: 'my-bucket/path/to/file.txt',
-      provider: { name: 'aws', region: 'us-east-1', accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY },
-    },
-    {
-      // Google Cloud Storage
-      source: 'my-gcs-bucket/path/to/file.txt',
-      provider: { name: 'gcloud', projectId: process.env.GOOGLE_CLOUD_PROJECT, keyFilename: '/path/to/key.json' },
-    },
-  ],
-});
-```
-
 ### Text and JSON Providers
 
 Use the text or json provider to directly include content.
@@ -144,31 +120,6 @@ await fileMap({
       source: '{"a":1,"b":2}',
       provider: 'json',
       target: 'data.json',
-    },
-  ],
-});
-```
-
-### Git Provider
-
-Clone a Git repository and use its files. You can specify branch, depth (shallow clone), submodules, and an optional path within the repo.
-
-```javascript
-import fileMap from '@fnet/filemap';
-
-await fileMap({
-  target: './git-output',
-  sources: [
-    {
-      // Using protocol syntax
-      source: 'git://https://github.com/username/repo.git',
-      target: 'repo-files',
-    },
-    {
-      // Using explicit provider syntax with options
-      source: 'https://github.com/username/repo.git',
-      provider: { name: 'git', branch: 'main', depth: 1, submodules: true, path: 'src/components' },
-      target: 'repo-files-explicit',
     },
   ],
 });

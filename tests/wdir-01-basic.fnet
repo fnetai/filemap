@@ -1,0 +1,6 @@
+target: output/wdir-01-basic
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample.txt
+    provider: file
+

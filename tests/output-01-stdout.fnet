@@ -1,0 +1,7 @@
+target: output/output-01-stdout
+wdir: .
+output: stdout
+sources:
+  - source: ../tests/fixtures/sample.txt
+    provider: file
+

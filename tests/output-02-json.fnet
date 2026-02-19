@@ -1,0 +1,7 @@
+target: output/output-02-json
+wdir: .
+output: json
+sources:
+  - source: ../tests/fixtures/sample.txt
+    provider: file
+

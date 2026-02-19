@@ -3,25 +3,55 @@ name: filemap
 ai::name: "@fnet/filemap"
 s::repo.url: https://gitlab.com/fnetai/filemap.git
 
-input: g::file://./fnet/input.yaml
-
 features:
   app: false
   cli: false
-  # t::dev::s::cli.fargs.default: dev
+  s::runtime.type: bun
 
-# @fnet/shell-flow commands. usage: frun <command>
+  t::dev::cli: true
+
 commands:
-  build-dev:
+  dev:
     - fnode build --ftag dev
+    - fnode cli:dev
+
+  node-deploy:
+    - fnode deploy
+
+  # === Test Categories ===
+
+  test-file:
+    - fnode cli --config file-01-basic
+    - fnode cli --config file-02-directory
+    - fnode cli --config file-03-symlink
+
+  test-http:
+    - fnode cli --config http-01-basic
+
+  test-text:
+    - fnode cli --config text-01-basic
+
+  test-json:
+    - fnode cli --config json-01-basic
+
+  test-template:
+    - fnode cli --config template-01-nunjucks
+    - fnode cli --config template-02-handlebars
+
+  test-output:
+    - fnode cli --config output-01-stdout
+    - fnode cli --config output-02-json
+
+  test-wdir:
+    - fnode cli --config wdir-01-basic
+
+  # === Run All Automated Tests ===
 
   test-all:
-    - frun build-dev
-    - frun test-1
-    - frun test-2
-
-  test-1:
-    - fnode cli --fargs test-1
-
-  test-2:
-    - fnode cli --fargs test-2
+    - frun test-file
+    - frun test-http
+    - frun test-text
+    - frun test-json
+    - frun test-template
+    - frun test-output
+    - frun test-wdir

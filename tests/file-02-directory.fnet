@@ -1,0 +1,6 @@
+target: output/file-02-directory
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample-dir
+    provider: file
+

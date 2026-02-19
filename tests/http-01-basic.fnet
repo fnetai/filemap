@@ -1,0 +1,6 @@
+target: output/http-01-basic
+wdir: .
+sources:
+  - source: https://raw.githubusercontent.com/fnetai/shell-flow/main/readme.md
+    provider: https
+

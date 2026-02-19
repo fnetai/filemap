@@ -1,0 +1,3 @@
+Hello from filemap!
+This is a sample fixture file used for file provider tests.
+
