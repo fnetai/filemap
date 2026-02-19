@@ -1,0 +1,6 @@
+target: output/archive-02-tar-gz
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample.tar.gz
+    provider: archive
+

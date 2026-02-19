@@ -56,6 +56,11 @@ commands:
   test-mixed:
     - fnode cli --config mixed-01-providers
 
+  test-archive:
+    - fnode cli --config archive-01-zip
+    - fnode cli --config archive-02-tar-gz
+    - fnode cli --config archive-03-protocol
+
   # === Run All Automated Tests ===
 
   test-all:
@@ -67,3 +72,4 @@ commands:
     - frun test-output
     - frun test-wdir
     - frun test-mixed
+    - frun test-archive

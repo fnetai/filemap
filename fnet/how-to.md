@@ -6,15 +6,16 @@
 
 ### Key Features
 
-- 🗂️ **Multiple Providers**: Local files, HTTP/HTTPS, inline text, and JSON
+- 🗂️ **Multiple Providers**: Local files, HTTP/HTTPS, inline text, JSON, and archives
 - 🔗 **Symlink Support**: Create symbolic links for files and directories (cross-platform)
 - 📝 **Template Engines**: Nunjucks and Handlebars support with context variables
 - ⚡ **Performance Optimized**: Direct copy when templating is disabled
 - 📤 **Flexible Output**: File, stdout, or JSON output formats
-- 🎯 **Protocol Syntax**: Use `file://`, `http://`, `https://`, `text://`, `json://` protocols
+- 🎯 **Protocol Syntax**: Use `file://`, `http://`, `https://`, `text://`, `json://`, `archive://` protocols
 - 📁 **Nested Directories**: Preserves directory structure with deep nesting
 - 🔄 **Multiple Sources**: Combine different providers in a single configuration
 - 🎨 **Target Override**: Rename files during mapping
+- 📦 **Archive Extraction**: Extract ZIP, TAR, TAR.GZ files with zero dependencies
 
 ## Installation
 
@@ -426,6 +427,42 @@ await fileMap({
 });
 ```
 
+### 18. Archive Extraction
+
+Extract ZIP, TAR, and TAR.GZ archives using native shell commands (zero dependencies).
+
+```javascript
+import fileMap from '@fnet/filemap';
+
+await fileMap({
+  target: './output',
+  sources: [
+    {
+      source: './archive.zip',
+      provider: 'archive',
+    },
+    {
+      source: './data.tar.gz',
+      provider: 'archive',
+    },
+    {
+      source: 'archive://./files.tar', // Protocol syntax
+    },
+  ],
+});
+```
+
+**Supported Formats:**
+- ZIP files (`.zip`) - Uses `unzip` (macOS/Linux) or PowerShell `Expand-Archive` (Windows)
+- TAR files (`.tar`) - Uses native `tar` command (all platforms)
+- TAR.GZ files (`.tar.gz`, `.tgz`) - Uses native `tar -xzf` (all platforms)
+
+**Features:**
+- Zero npm dependencies - uses OS native tools
+- Cross-platform support (Windows 10+, macOS, Linux)
+- Preserves directory structure from archives
+- Automatic cleanup of temporary extraction directories
+
 ## API Reference
 
 ### Main Function
@@ -506,6 +543,25 @@ Creates JSON files from inline JSON strings.
 - Custom filename
 
 **Protocol:** `json://`
+
+### Archive Provider
+
+Extracts archive files using native shell commands (zero npm dependencies).
+
+**Features:**
+- ZIP extraction (`.zip`)
+- TAR extraction (`.tar`)
+- TAR.GZ extraction (`.tar.gz`, `.tgz`)
+- Cross-platform support (Windows 10+, macOS, Linux)
+- Preserves directory structure
+- Automatic cleanup of temporary files
+- Zero dependencies - uses OS native tools
+
+**Protocol:** `archive://`
+
+**Supported Platforms:**
+- **macOS/Linux**: Uses `unzip` and `tar` commands
+- **Windows**: Uses PowerShell `Expand-Archive` and `tar` (Windows 10+)
 
 ## Template Engines
 
@@ -595,7 +651,7 @@ Outputs file information as JSON array.
 
 ## Test Coverage
 
-Filemap has comprehensive test coverage with **20 automated tests** covering all features:
+Filemap has comprehensive test coverage with **23 automated tests** covering all features:
 
 ### File Provider Tests (8)
 - ✅ Basic file copying
@@ -618,6 +674,11 @@ Filemap has comprehensive test coverage with **20 automated tests** covering all
 - ✅ Inline JSON content
 - ✅ Protocol syntax (`json://`)
 
+### Archive Provider Tests (3)
+- ✅ ZIP extraction
+- ✅ TAR.GZ extraction
+- ✅ Protocol syntax (`archive://`)
+
 ### Template Engine Tests (3)
 - ✅ Nunjucks single file
 - ✅ Handlebars single file
@@ -631,7 +692,7 @@ Filemap has comprehensive test coverage with **20 automated tests** covering all
 - ✅ Working directory support
 - ✅ Mixed providers in single config
 
-**Total: 20/20 tests passing (100% success rate)**
+**Total: 23/23 tests passing (100% success rate)**
 
 ## Performance Optimizations
 
