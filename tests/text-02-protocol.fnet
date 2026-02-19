@@ -1,0 +1,5 @@
+target: output/text-02-protocol
+wdir: .
+sources:
+  - source: text://This is text using protocol syntax!
+

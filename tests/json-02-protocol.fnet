@@ -1,0 +1,5 @@
+target: output/json-02-protocol
+wdir: .
+sources:
+  - source: 'json://{"protocol": "test", "value": 123}'
+

@@ -1,0 +1,7 @@
+target: output/file-06-target-override
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample.txt
+    provider: file
+    target: renamed-file.txt
+

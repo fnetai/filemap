@@ -1,0 +1,6 @@
+target: output/file-08-nested-directories
+wdir: .
+sources:
+  - source: ../tests/fixtures/nested-dir
+    provider: file
+

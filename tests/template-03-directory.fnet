@@ -1,0 +1,12 @@
+target: output/template-03-directory
+wdir: .
+sources:
+  - source: ../tests/fixtures/template-dir
+    provider: file
+    context:
+      name: FilemapApp
+      version: 3.0.0
+      env: production
+      debug: false
+    engine: nunjucks
+

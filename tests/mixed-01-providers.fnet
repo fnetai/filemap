@@ -1,0 +1,18 @@
+target: output/mixed-01-providers
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample.txt
+    provider: file
+    target: from-file.txt
+  - source: https://raw.githubusercontent.com/fnetai/shell-flow/main/readme.md
+    provider: https
+    target: remote-readme.md
+  - source: |
+      # Mixed Providers Test
+      This file combines multiple providers.
+    provider: text
+    target: readme.md
+  - source: '{"test": "mixed", "providers": ["file", "http", "text", "json"]}'
+    provider: json
+    target: manifest.json
+

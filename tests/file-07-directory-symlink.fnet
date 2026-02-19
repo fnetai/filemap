@@ -1,0 +1,7 @@
+target: output/file-07-directory-symlink
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample-dir
+    provider: file
+    symlink: true
+

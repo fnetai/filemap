@@ -24,19 +24,27 @@ commands:
     - fnode cli --config file-01-basic
     - fnode cli --config file-02-directory
     - fnode cli --config file-03-symlink
+    - fnode cli --config file-04-protocol
+    - fnode cli --config file-05-multiple-sources
+    - fnode cli --config file-06-target-override
+    - fnode cli --config file-07-directory-symlink
+    - fnode cli --config file-08-nested-directories
 
   test-http:
     - fnode cli --config http-01-basic
 
   test-text:
     - fnode cli --config text-01-basic
+    - fnode cli --config text-02-protocol
 
   test-json:
     - fnode cli --config json-01-basic
+    - fnode cli --config json-02-protocol
 
   test-template:
     - fnode cli --config template-01-nunjucks
     - fnode cli --config template-02-handlebars
+    - fnode cli --config template-03-directory
 
   test-output:
     - fnode cli --config output-01-stdout
@@ -44,6 +52,9 @@ commands:
 
   test-wdir:
     - fnode cli --config wdir-01-basic
+
+  test-mixed:
+    - fnode cli --config mixed-01-providers
 
   # === Run All Automated Tests ===
 
@@ -55,3 +66,4 @@ commands:
     - frun test-template
     - frun test-output
     - frun test-wdir
+    - frun test-mixed

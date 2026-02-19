@@ -1,0 +1,5 @@
+target: output/file-04-protocol
+wdir: .
+sources:
+  - source: file://../tests/fixtures/sample.txt
+

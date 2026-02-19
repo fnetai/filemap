@@ -1,0 +1,12 @@
+target: output/file-05-multiple-sources
+wdir: .
+sources:
+  - source: ../tests/fixtures/sample.txt
+    provider: file
+  - source: ../tests/fixtures/sample-dir/file-a.txt
+    provider: file
+    target: from-dir-a.txt
+  - source: ../tests/fixtures/sample-dir/file-b.txt
+    provider: file
+    target: from-dir-b.txt
+
