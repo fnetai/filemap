@@ -15,7 +15,7 @@ commands:
     - fnode build --ftag dev
     - fnode cli:dev
 
-  node-deploy:
+  deploy:
     - fnode deploy
 
   # === Test Categories ===
